@@ -50,6 +50,17 @@ Use as `bg-*`, `text-*`, `border-*`, `divide-*`, `ring-*`, `outline-*`. Dark mod
 
 All forward native props and `className` unless noted.
 
+### AppIcon
+An app's icon image, as shown on the Launcher and the apps menu. Decorative: put the app's name next to it.
+
+| Prop | Type |
+| --- | --- |
+| `src` | `string`, the app's `icon` from `/api/apps` |
+
+```tsx
+<AppIcon src="/app-icons/app-email.png" />
+```
+
 ### Button
 Clickable action.
 
@@ -116,7 +127,7 @@ On/off toggle.
 | `disabled` | `boolean` |
 
 ```tsx
-<Switch checked={enabled} onCheckedChange={setEnabled} aria-label="Enabled" />
+<Switch checked={enabled} onCheckedChange={setEnabled} aria-label="Enabled" /> {/* size="sm" for a compact one */}
 ```
 
 ### Dialog, DialogTrigger, DialogClose, DialogContent, DialogHeader, DialogTitle, DialogDescription
@@ -311,7 +322,7 @@ Pick one of a few options by its picture (theme, layout). `Preview` draws a tiny
 ```
 
 ### Table, TableAction
-Flat table for lists of records: row dividers only, no outer box or side padding, scrolls sideways on narrow screens. Write plain `thead`/`tbody`/`tr`/`th`/`td` inside. Group closely related details in one cell. Row actions are `TableAction` (icon button with a tooltip; `name` identifies the row for screen readers).
+Table for lists of records, shaped like `List` (the /domains look): header bar with rounded top corners, then one white row per record with a small gap between rows. Place it on the page background, not on a white panel. Scrolls sideways on narrow screens (not with `stickyHeader`, which keeps the header row at the top of the scrolling page). Write plain `thead`/`tbody`/`tr`/`th`/`td` inside. Group closely related details in one cell. Row actions are `TableAction` (icon button with a tooltip; `name` identifies the row for screen readers).
 ```tsx
 <Table><thead><tr><th>Name</th></tr></thead><tbody><tr><td>Laptop</td></tr></tbody></Table>
 ```
