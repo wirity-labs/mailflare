@@ -67,16 +67,26 @@ export type IconButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "ari
 	"aria-label": string;
 };
 
+export type DropdownMenuItemLayout = "default" | "check";
+export type DropdownMenuHighlight = "accent" | "neutral";
+
 export type DropdownMenuContentProps = ComponentPropsWithoutRef<typeof Menu.Content> & {
 	variant?: "default" | "raised";
+	density?: "compact";
+	itemLayout?: DropdownMenuItemLayout;
+	highlight?: DropdownMenuHighlight;
 };
 
 export type DropdownMenuItemProps = ComponentPropsWithoutRef<typeof Menu.Item> & {
 	destructive?: boolean;
 	icon?: ReactNode;
+	/** Set to false for items with their own visual layout, such as a colour swatch. */
+	inset?: boolean;
 };
 
-export type DropdownMenuCheckboxItemProps = ComponentPropsWithoutRef<typeof Menu.CheckboxItem>;
+export type DropdownMenuCheckboxItemProps = ComponentPropsWithoutRef<typeof Menu.CheckboxItem> & {
+	icon?: ReactNode;
+};
 
 export type DropdownMenuLabelProps = ComponentPropsWithoutRef<typeof Menu.Label>;
 
@@ -88,6 +98,9 @@ export type DropdownMenuSubTriggerProps = ComponentPropsWithoutRef<typeof Menu.S
 
 export type DropdownMenuSubContentProps = ComponentPropsWithoutRef<typeof Menu.SubContent> & {
 	variant?: "default" | "raised";
+	density?: "compact";
+	itemLayout?: DropdownMenuItemLayout;
+	highlight?: DropdownMenuHighlight;
 };
 
 export type ToolbarProps = HTMLAttributes<HTMLDivElement> & {
@@ -107,6 +120,10 @@ export type ToolbarButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "
 };
 
 export type ToolbarAction = {
+	/** Menu items: the button opens them instead of running `onSelect`. In the overflow menu they open as a side submenu. */
+	menu?: ReactNode;
+	/** Side submenu used only in the overflow menu, for a button that does something else in the row. */
+	submenu?: ReactNode;
 	id: string;
 	label: string;
 	hint?: string;
@@ -127,6 +144,16 @@ export type ToolbarOverflowProps = {
 	children?: ReactNode;
 	disabled?: boolean;
 	className?: string;
+};
+
+export type ToolbarGroupsProps = {
+	/** In priority order. A group moves into the menu as a unit. */
+	groups: { id: string; controls: ReactNode; menuItems: ReactNode }[];
+	moreLabel: string;
+	moreButtonClassName?: string;
+	menuItemLayout?: DropdownMenuItemLayout;
+	menuHighlight?: DropdownMenuHighlight;
+	children?: ReactNode;
 };
 
 export type TableProps = ComponentPropsWithoutRef<"table"> & {
@@ -152,7 +179,7 @@ export type EditableRowProps = Pick<InputHTMLAttributes<HTMLInputElement>, "type
 export type PreviewProps = {
 	/** `auto` follows the current theme; `system` is half light, half dark. */
 	tone?: "auto" | "light" | "dark" | "system";
-	layout?: "message" | "columns" | "rows";
+	layout?: "message" | "columns" | "split" | "rows";
 };
 
 export type ChoicePickerProps<Value extends string> = {

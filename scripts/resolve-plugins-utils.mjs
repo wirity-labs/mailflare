@@ -1,6 +1,7 @@
 /** Pure rules for choosing which plugins a build includes (implementations/PLUGINS.md §4 and §10). */
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
+import { createdMigrationTables, MIGRATION_FOLDERS } from "./plugin-migration-files.mjs";
 
 export const PRESETS = ["minimal", "full", "legacy"];
 
@@ -120,6 +121,14 @@ export function parseListFile(text, organization = PLUGIN_ORGANIZATION) {
 	return { plugins: entries.map((entry) => entry.id), entries, ...entry };
 }
 
+export class PluginVersionMismatch extends Error {
+	constructor(entry, checkout) {
+		super(`mailflare.config.json asks for ${entry.id} ${entry.version}, but your checkout in packages/plugin-${entry.id} is ${checkout}; set it to "${checkout}", or check out ${entry.version} there`);
+		this.entry = entry;
+		this.checkout = checkout;
+	}
+}
+
 /**
  * Which plugins the build downloads: the ones the list names (each at its listed version), the whole starter set, and
  * `required` ids the environment cannot do without. The list decides what is BUILT, not what is downloaded: the
@@ -138,7 +147,7 @@ export function pluginDownloads(entries, local, defaults = DEFAULT_PLUGINS, orga
 		const checkout = local.get(entry.id);
 		if (checkout !== undefined) {
 			if (entry.owner) throw new Error(`mailflare.config.json takes ${entry.id} from ${entry.repo}, but packages/plugin-${entry.id} is your own checkout; list it as "${entry.id}"`);
-			if (entry.version && checkout !== entry.version) throw new Error(`mailflare.config.json asks for ${entry.id} ${entry.version}, but your checkout in packages/plugin-${entry.id} is ${checkout}; set it to "${checkout}", or check out ${entry.version} there`);
+			if (entry.version && checkout !== entry.version) throw new PluginVersionMismatch(entry, checkout);
 			continue;
 		}
 		const version = entry.version ?? defaults[entry.id];
@@ -368,22 +377,33 @@ export function schemaTableNames(source) {
 }
 
 /**
- * Tables an app owns (`mailflare.tables`): only apps own tables, a table has one owner, and each one is in the
- * schema. Whatever no app claims stays core's.
+ * Tables a plugin owns (`mailflare.tables`). Existing apps may claim tables from the core schema.
+ * Otherwise the owning plugin supplies the creation migration for each dialect.
  */
-export function validateOwnedTables(catalog, schemaTables) {
+export function validateOwnedTables(catalog, schemaTables, migrationFiles = new Map()) {
 	const known = new Set(schemaTables);
 	const owners = new Map();
 	for (const plugin of catalog) {
 		if (plugin.tables === undefined) continue;
-		if (plugin.kind !== "app") throw new Error(`Plugin ${plugin.id} lists tables, but only an app can own tables`);
-		if (!Array.isArray(plugin.tables) || plugin.tables.some((table) => typeof table !== "string")) throw new Error(`App ${plugin.id}: tables must be a list of table names`);
-		for (const file of plugin.files ?? []) if (!plugin.tables.includes(file.table) || typeof file.column !== "string") throw new Error(`App ${plugin.id}: files must name a column of one of its own tables`);
+		if (!Array.isArray(plugin.tables) || plugin.tables.some((table) => typeof table !== "string" || !/^[a-z_][a-z0-9_]*$/.test(table))) throw new Error(`Plugin ${plugin.id}: tables must be a list of lowercase SQL table names`);
+		for (const file of plugin.files ?? []) if (!plugin.tables.includes(file.table) || typeof file.column !== "string") throw new Error(`Plugin ${plugin.id}: files must name a column of one of its own tables`);
 		for (const table of plugin.tables) {
-			if (!known.has(table)) throw new Error(`App ${plugin.id} owns the table "${table}", which is not in the schema`);
+			if (known.has(table) && plugin.kind !== "app") throw new Error(`Plugin ${plugin.id} cannot claim core table "${table}"`);
 			const clash = owners.get(table);
-			if (clash && clash !== plugin.id) throw new Error(`Apps ${clash} and ${plugin.id} both own the table "${table}"`);
+			if (clash && clash !== plugin.id) throw new Error(`Plugins ${clash} and ${plugin.id} both own the table "${table}"`);
 			owners.set(table, plugin.id);
+		}
+	}
+	for (const plugin of catalog) {
+		const files = migrationFiles.get(plugin.id);
+		for (const [dialect, folder] of Object.entries(MIGRATION_FOLDERS)) {
+			const creates = createdMigrationTables(files?.[dialect] ?? []);
+			for (const table of plugin.tables ?? []) {
+				if (!known.has(table) && !creates.has(table)) throw new Error(`Plugin ${plugin.id} owns "${table}" but no migration in migrations/${folder} creates it`);
+			}
+			for (const table of creates) {
+				if (owners.get(table) !== plugin.id && (!known.has(table) || plugin.kind !== "app")) throw new Error(`Plugin ${plugin.id} creates "${table}" in migrations/${folder} but does not own it`);
+			}
 		}
 	}
 	return owners;

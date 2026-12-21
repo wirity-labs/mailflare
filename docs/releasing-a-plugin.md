@@ -6,7 +6,7 @@ The official ones are `coworkinc/plugin-<id>` (for example `coworkinc/plugin-app
 
 ## What a plugin repository holds
 
-The repository root is the plugin package: `package.json`, `src/`, and for an app that owns tables, `migrations/{sqlite,pg,mysql}/`. The `mailflare` block of `package.json` is the manifest:
+The repository root is the plugin package: `package.json`, `src/`, and `migrations/{sqlite,pg,mysql}/` for a plugin that owns tables. The `mailflare` block of `package.json` is the manifest:
 
 | Field | Meaning |
 | --- | --- |
@@ -17,11 +17,17 @@ The repository root is the plugin package: `package.json`, `src/`, and for an ap
 | `mailflare` | Range of Mailflare versions it works with, for example `>=0.5.0` |
 | `sdk` | Range of the plugin SDK it works with, for example `^1.0.0` |
 | `requires`, `uses` | Other plugins, as id to version range. `requires` is hard, `uses` is a soft link |
-| `tables`, `files` | Apps only: owned tables, and the columns that hold object-storage keys (so a backup can list them) |
+| `tables`, `files` | Owned tables, and the columns that hold object-storage keys (so a backup can list them) |
 | `isolated` | Apps only: the resolver refuses any import of core code (`@/…`) |
 | `app` | Apps only: how it opens, see [An app with its own page](#an-app-with-its-own-page-and-menu-entry) |
 
 An app never imports another app. It talks to others through services (`getService(env, "calendar.v1")`, null when absent) or register entries.
+
+## Plugin-owned tables
+
+List persistent tables in `mailflare.tables` in foreign-key order, with parent tables first. Ship a numbered SQL file that creates each table in `migrations/sqlite`, `migrations/pg` and `migrations/mysql`. Use the same numbered filenames in all three directories. Separate SQL statements with `--> statement-breakpoint`. Each table has a single owner. Plugin-only tables are included in backups without entries in the core schema.
+
+An existing app that inherits tables from Mailflare’s core migrations keeps its generated `0000_baseline.sql`. Add plugin-only tables in later numbered files for that app. Plugins whose entire schema lives in their package can start with a numbered migration or ship their own `0000_baseline.sql`. Add new files for changes to an already released schema.
 
 ## An app with its own page and menu entry
 
@@ -94,13 +100,13 @@ None of these needs a change to Mailflare. The plugin is listed in `mailflare.co
 - Versions are exact (`1.2.0`), never a range or `latest`.
 - An empty list (`{}`) or no file builds the starter set: the official plugins at the default version of this Mailflare release (`DEFAULT_PLUGINS` in `scripts/resolve-plugins-utils.mjs`). That set is only a starting point; once a list names plugins, the list is final.
 
-The build runs `node scripts/fetch-plugins.mjs`, which downloads the plugins the list names plus the whole starter set (so a backup of any starter app can always be read), and the plugins the environment needs: it clones tag `v<version>` into `packages/plugin-<id>` (gitignored). A folder whose `package.json` already has that version (and repository) is left as it is, a folder with `.git` is never touched, and nothing else is deleted. If the source cannot be reached or the release is not there, the build stops.
+The build runs `node scripts/fetch-plugins.mjs`, which downloads the plugins the list names plus the whole starter set (so a backup of any starter app can always be read), and the plugins the environment needs: it clones tag `v<version>` into `packages/plugin-<id>` (gitignored). A folder whose `package.json` already has that version (and repository) is left as it is. Replacing a folder with `.git` requires confirmation. If the source cannot be reached or the release is not there, the build stops.
 
 The list decides what is built, not what is downloaded: a starter plugin the list leaves out is downloaded but not built. A plugin that is not in the starter set and owns tables can only be removed together with its data, because Mailflare could not find that data afterwards. Besides the list, the build adds what its environment cannot do without: `db-d1` unless `DATABASE_URL` or `DATABASE_DRIVER` names a database, and the storage plugin `MAILFLARE_STORAGE` or the storage variables name (`storage-r2` on Workers). A connector for a database you name is not guessed: if it is not in the list, the build stops and says which plugin to add (for example `db-postgres`). A plugin that `requires` another one that the list lacks stops the build the same way. `npm run db:bundle` does the download, and the dev, build and test commands run it first.
 
 ## Change a plugin
 
-Clone its repository into `packages/plugin-<id>`. A folder with `.git` is used as it is, so the list must name that plugin without an owner and at the checkout's version; another version stops the build with both versions named. Commit and publish the release from that folder.
+Clone its repository into `packages/plugin-<id>` and list the plugin without an owner. If the pinned version differs from the checkout during an interactive dev or deploy run, use ↑/↓ to choose. **Do nothing** is the default and stops the run. Choosing the installed version updates the pin in `mailflare.config.json`. Choosing the config version asks for confirmation, downloads the pinned release, and prints where the old checkout was backed up. In CI or without a terminal, a mismatch stops the build with both versions named. Commit and publish your release from the checkout.
 
 ### Docker
 
@@ -153,7 +159,7 @@ Before saving, a confirmation lists what will be in the list, what else is neede
 
 Once a day, and on **Check for updates**, Mailflare looks for newer releases (public data; nothing about the installation is sent). A plugin with a `repository` lists its releases with **Fits** or **Does not fit**.
 
-For official plugins it reads one file, `extensions.json` in [`coworkinc/extensions`](https://github.com/coworkinc/extensions), so a check is one request instead of several per plugin. A job there rebuilds the file from the published releases every hour, so a new release can take up to an hour to show. The file holds only the latest release of each plugin; **Show older versions** reads the others from the plugin's repository. A plugin that is not in the file, or every plugin when the file cannot be read, is asked at its own repository. The file also names each plugin, its kind, `description` (short, shown on the card), `author`, icon, `oldNames` and the addresses an app claims, so Admin can offer installs and show address clashes before installing; all of it is treated as untrusted text. A check that fails keeps the last good answer.
+For official plugins it reads one file, `extensions.json` in [`coworkinc/extensions`](https://github.com/coworkinc/extensions), so a check is one request instead of several per plugin. No job rebuilds the file: a new plugin or release shows once a pull request that changes its entry is merged. The file holds only the latest release of each plugin; **Show older versions** reads the others from the plugin's repository. A plugin that is not in the file, or every plugin when the file cannot be read, is asked at its own repository. The file also names each plugin, its kind, `description` (short, shown on the card), `author`, icon, `oldNames` and the addresses an app claims, so Admin can offer installs and show address clashes before installing; all of it is treated as untrusted text. A check that fails keeps the last good answer.
 
 The "update available" line on Admin → System follows the same rule: it counts only versions that were published as a GitHub release. Mailflare is compared with the newest release of its repository, and each app or plugin with the newest release of its own `repository`. A version that is only on a branch is not offered, and a repository with no release shows no update.
 
